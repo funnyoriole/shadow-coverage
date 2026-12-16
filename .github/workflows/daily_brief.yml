@@ -38,6 +38,7 @@ jobs:
         if: steps.gate.outputs.go == 'true'
         env:
           GEMINI_API_KEY_MACRO: ${{ secrets.GEMINI_API_KEY_MACRO }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python macro_brief.py
       - name: Send macro email
         if: steps.gate.outputs.go == 'true'
@@ -73,6 +74,7 @@ jobs:
         if: steps.gate.outputs.go == 'true'
         env:
           GEMINI_API_KEY_STOCKS: ${{ secrets.GEMINI_API_KEY_STOCKS }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python generate_brief.py
       - name: Send stock email
         if: steps.gate.outputs.go == 'true'

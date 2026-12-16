@@ -1,41 +1,15 @@
 import json, os, time
 from datetime import date
 import urllib.request
+from llm import call_llm
 from config import WATCHLIST
 from data_ingestion import get_price_data, get_announcements, get_news, get_sector_move
 from causality_engine import build_llm_context
 
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY_STOCKS"]
-# "gemini-flash-latest" always points at Google's current Flash model,
-# so the brief keeps working when old models are shut down.
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
-GEMINI_URL = (
-    "https://generativelanguage.googleapis.com/v1beta/models/"
-    + GEMINI_MODEL + ":generateContent?key=" + GEMINI_API_KEY
-)
 
-def call_gemini(prompt: str, retries: int = 3, wait: int = 60) -> str:
-    body = json.dumps({
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": 1200, "temperature": 0.2}
-    }).encode()
-    for attempt in range(1, retries + 1):
-        try:
-            req = urllib.request.Request(
-                GEMINI_URL,
-                data=body,
-                headers={"Content-Type": "application/json"},
-                method="POST"
-            )
-            with urllib.request.urlopen(req, timeout=30) as r:
-                resp = json.loads(r.read())
-            parts = resp["candidates"][0]["content"]["parts"]
-            return "".join(p.get("text", "") for p in parts).strip()
-        except Exception as e:
-            if attempt == retries:
-                raise
-            print(f"  Attempt {attempt} failed ({e}) — retrying in {wait}s...")
-            time.sleep(wait)
+def call_gemini(prompt: str) -> str:
+    # Name kept for the existing callers; uses Claude if ANTHROPIC_API_KEY is set.
+    return call_llm(prompt, max_tokens=1200, gemini_key_env="GEMINI_API_KEY_STOCKS")
 
 def build_batch_prompt(contexts: list) -> str:
     stocks_block = ""
