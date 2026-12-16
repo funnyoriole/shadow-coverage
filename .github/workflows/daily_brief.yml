@@ -2,26 +2,45 @@ name: Shadow Coverage Daily Brief
 
 on:
   schedule:
-    - cron: "0 22 * * 0-4"   # 8am AEST — macro brief
-    - cron: "0 1 * * 1-5"    # 11am AEST — stock brief
+    # GitHub only runs on UTC, so each brief has two triggers: one for Sydney
+    # summer time (AEDT, UTC+11) and one for winter time (AEST, UTC+10).
+    # The "gate" step lets only the right one through, so you get one email.
+    - cron: "0 21 * * 0-4"   # 8am Sydney in summer — macro brief
+    - cron: "0 22 * * 0-4"   # 8am Sydney in winter — macro brief
+    - cron: "0 0 * * 1-5"    # 11am Sydney in summer — stock brief
+    - cron: "0 1 * * 1-5"    # 11am Sydney in winter — stock brief
 
 jobs:
 
   macro-brief:
     runs-on: ubuntu-latest
-    if: github.event.schedule == '0 22 * * 0-4'
+    if: github.event.schedule == '0 21 * * 0-4' || github.event.schedule == '0 22 * * 0-4'
     steps:
+      - name: Check Sydney time (skip the off-season trigger)
+        id: gate
+        run: |
+          if [ "$(TZ=Australia/Sydney date +%z)" = "+1100" ]; then want="SUMMER"; else want="WINTER"; fi
+          if [ "$want" = "SUMMER" ] && [ "${{ github.event.schedule }}" = "0 21 * * 0-4" ]; then go=true
+          elif [ "$want" = "WINTER" ] && [ "${{ github.event.schedule }}" = "0 22 * * 0-4" ]; then go=true
+          else go=false; fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "Sydney season: $want, trigger: ${{ github.event.schedule }}, run: $go"
       - uses: actions/checkout@v4.2.2
+        if: steps.gate.outputs.go == 'true'
       - uses: actions/setup-python@v5.4.0
+        if: steps.gate.outputs.go == 'true'
         with:
           python-version: "3.11"
       - name: Install dependencies
+        if: steps.gate.outputs.go == 'true'
         run: pip install -r requirements.txt
       - name: Generate macro brief
+        if: steps.gate.outputs.go == 'true'
         env:
           GEMINI_API_KEY_MACRO: ${{ secrets.GEMINI_API_KEY_MACRO }}
         run: python macro_brief.py
       - name: Send macro email
+        if: steps.gate.outputs.go == 'true'
         env:
           GMAIL_SENDER_MACRO:        ${{ secrets.GMAIL_SENDER_MACRO }}
           GMAIL_APP_PASSWORD_MACRO:  ${{ secrets.GMAIL_APP_PASSWORD_MACRO }}
@@ -30,21 +49,49 @@ jobs:
 
   stock-brief:
     runs-on: ubuntu-latest
-    if: github.event.schedule == '0 1 * * 1-5'
+    if: github.event.schedule == '0 0 * * 1-5' || github.event.schedule == '0 1 * * 1-5'
     steps:
+      - name: Check Sydney time (skip the off-season trigger)
+        id: gate
+        run: |
+          if [ "$(TZ=Australia/Sydney date +%z)" = "+1100" ]; then want="SUMMER"; else want="WINTER"; fi
+          if [ "$want" = "SUMMER" ] && [ "${{ github.event.schedule }}" = "0 0 * * 1-5" ]; then go=true
+          elif [ "$want" = "WINTER" ] && [ "${{ github.event.schedule }}" = "0 1 * * 1-5" ]; then go=true
+          else go=false; fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "Sydney season: $want, trigger: ${{ github.event.schedule }}, run: $go"
       - uses: actions/checkout@v4.2.2
+        if: steps.gate.outputs.go == 'true'
       - uses: actions/setup-python@v5.4.0
+        if: steps.gate.outputs.go == 'true'
         with:
           python-version: "3.11"
       - name: Install dependencies
+        if: steps.gate.outputs.go == 'true'
         run: pip install -r requirements.txt
       - name: Generate stock report
+        if: steps.gate.outputs.go == 'true'
         env:
           GEMINI_API_KEY_STOCKS: ${{ secrets.GEMINI_API_KEY_STOCKS }}
         run: python generate_brief.py
       - name: Send stock email
+        if: steps.gate.outputs.go == 'true'
         env:
           GMAIL_SENDER_STOCKS:        ${{ secrets.GMAIL_SENDER_STOCKS }}
           GMAIL_APP_PASSWORD_STOCKS:  ${{ secrets.GMAIL_APP_PASSWORD_STOCKS }}
           GMAIL_RECIPIENT:            ${{ secrets.GMAIL_RECIPIENT }}
         run: python send_email.py
+
+  # GitHub switches off scheduled workflows in public repos after 60 days
+  # with no commits. This re-enables the workflow every weekday, which
+  # resets that 60-day clock, so the briefs keep running indefinitely.
+  keepalive:
+    runs-on: ubuntu-latest
+    if: github.event.schedule == '0 0 * * 1-5' || github.event.schedule == '0 1 * * 1-5'
+    permissions:
+      actions: write
+    steps:
+      - name: Reset GitHub's 60-day inactivity clock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/daily_brief.yml/enable"

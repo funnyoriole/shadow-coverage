@@ -6,9 +6,12 @@ from data_ingestion import get_price_data, get_announcements, get_news, get_sect
 from causality_engine import build_llm_context
 
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY_STOCKS"]
+# "gemini-flash-latest" always points at Google's current Flash model,
+# so the brief keeps working when old models are shut down.
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
 GEMINI_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models/"
-    "gemini-2.0-flash:generateContent?key=" + GEMINI_API_KEY
+    + GEMINI_MODEL + ":generateContent?key=" + GEMINI_API_KEY
 )
 
 def call_gemini(prompt: str, retries: int = 3, wait: int = 60) -> str:
